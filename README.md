@@ -4,6 +4,142 @@
 
 Build a self-hosted PR reviewer that prioritizes project architecture guidelines while allowing other supported correctness findings. Assemble an annotated diff and review instructions, enforce estimated context budgets, let Pi coordinate model review and read-only repository lookup, validate the response, and publish supported findings to changed PR lines.
 
+## Experiment progress: iteration by iteration
+
+Each iteration below explains what we tested, what the models found, what it cost, and what we learned. Costs are in US dollars and come from the saved runs. They are not estimates for future reviews. One review may involve several model calls as it reads more code.
+
+The setup changed as we learned: we revised prompts, tried different code changes and models, and adjusted how responses were accepted. Results should therefore be compared within each iteration, not added into one overall accuracy score. Where costs are incomplete, we say so.
+
+### Iteration 1 — Check the review workflow and compare models
+
+**What we tested:** small Android architecture changes and a separate local PR-comment demonstration, followed by the same 15-file test change with four deliberately introduced types of bugs reviewed by three models.
+
+| Model in the 15-file comparison | Result | Recorded review cost (USD) |
+| --- | --- | ---: |
+| Claude Sonnet 4.6 | Five findings covering four categories, with overlapping comments | $0.13466 |
+| GPT 5.5 | Four findings covering all four categories; checked supporting code | $0.23511 |
+| Gemini 2.5 Pro | Four findings covering all four categories; some incorrect fix suggestions | $0.04287 |
+| **Three-review total** | All four categories detected by each model | **Approximately $0.413** |
+
+**What we learned:** the basic review path worked, and a separate test posted an inline comment. Detection was stronger than fix quality. These costs cover only the three reviews of the larger change, not the earlier small tests or posting demonstration.
+
+**Results and details:** [original comparison, findings, and usage](evidence/model-comparison/README.md).
+
+### Iteration 2 — Try fewer review instructions
+
+**What we tested:** broad versus selected instructions using earlier prompt drafts, before we reviewed and agreed on the prompt wording.
+
+| Recorded experiment | Result | Cost status |
+| --- | --- | --- |
+| 33 scheduled attempts | Some reviews failed because they exceeded input or output limits, or the connection failed | Complete cost not confirmed; some failed calls had unresolved charges |
+
+**What we learned:** These early runs did not establish reliable savings. The prompts changed afterward, so we keep these results separate from the later tests.
+
+**Results and details:** [research report and limits of the earlier tests](docs/research/README.md). Detailed run records remain in the local experiment archive.
+
+### Iteration 3 — Check the prompts we agreed on
+
+**What we tested:** the shared base plus correctness, security, and architecture sections, with the full diff in one review session. A separate tests focus was deferred.
+
+| Case | Result | Recorded review cost (USD) |
+| --- | --- | --- |
+| Clean | No findings, as expected | $0.00065178 |
+| Correctness | Wrong-ID behavior reported | $0.00095645 |
+| Security | Sensitive-data exposure reported | $0.00029888 |
+
+**What we learned:** these three checks produced expected outcomes, at a combined cost of approximately $0.001907. A separate architecture-cast check also produced a useful finding; its cost is not included in this three-case total. This was a prompt behavior check, not a routing or savings comparison.
+
+**Results and details:** saved checks of the agreed prompts; [prompt structure and research scope](docs/research/README.md).
+
+### Iteration 4 — Let the classifier choose the review instructions
+
+**What we tested:** the real classifier selected instruction sections for four cases. Both approaches retained the full diff and the same model. The selected-instruction cost includes both the classifier and the review.
+
+| Case | Findings: all / selected | All-focus cost (USD) | Classifier + selected cost (USD) |
+| --- | --- | --- | --- |
+| Clean | 0 / 0 | $0.00044164 | $0.00043954 |
+| Correctness | 1 / 1 | $0.00087838 | $0.00099892 |
+| Architecture | 1 / 1 | $0.00083546 | $0.00091950 |
+| Security | 1 / 1 | $0.00023230 | $0.00032328 |
+
+**What we learned:** Both approaches found the expected bugs, but selection cost more in three of four pairs; median paired cost increase was about 11.9%. This sample does not demonstrate savings. These are combined reviews, not separate parallel specialist passes.
+
+**Results and details:** local routing comparison CSV; [research conclusions](docs/research/README.md).
+
+### Iteration 5 — Try different ways to return the review
+
+**What we tested:** one case whose defect required evidence outside the diff, using normal JSON, a strict format enforced by the provider, or a tool the model calls to submit its finished review.
+
+| Output method | Result | Recorded review cost (USD) |
+| --- | --- | ---: |
+| Normal JSON | Read supporting files and detected the issue | $0.000736736 |
+| Strict schema | Zero lookups; missed the issue and returned a limitation | $0.000136580 |
+| Submission tool | Read supporting files and detected the issue | $0.000567248 |
+| **Total** | All responses could be processed, but not all found the bug | **$0.001440564** |
+
+**What we learned:** valid formatting does not guarantee a useful review. The cheaper strict-schema run missed the issue. We cannot tell from one case whether enforcing the format caused the model to skip reading supporting code.
+
+**Results and details:** saved review of the case that needed supporting code; [formatting research summary](docs/research/README.md).
+
+### Iteration 6 — Repeat the comparison on clean and larger changes
+
+**What we tested:** normal JSON versus the submission tool on a clean change and the 15-file behavioral test change, three repetitions per method: 12 reviews.
+
+| Case / method | Result across three reviews | Median cost per review (USD) |
+| --- | --- | --- |
+| Clean change / normal JSON | No findings in all three | $0.000571474 |
+| Clean change / submission tool | No findings in all three | $0.000550042 |
+| 15-file change / normal JSON | All four deliberately introduced bugs detected in all three | $0.002287958 |
+| 15-file change / submission tool | All four deliberately introduced bugs detected in all three | $0.002773376 |
+
+**What we learned:** all 12 completed and validated, at a total cost of $0.018553176. The submission tool showed no reliability advantage here and had about 21% higher median cost on the large case. Some explanations and alternative fixes were inaccurate despite correct detection. We kept normal JSON with validation as the default for further tests.
+
+**Results and details:** local repeated-run assessment and comparison CSV; [test limitations](docs/research/README.md).
+
+### Iteration 7 — Test repeated API calls after a failure
+
+**What we tested:** an incident-inspired 17-file test change with working and broken retry behavior, retaining four older deliberately introduced bugs. A Kotlin helper test confirmed one failed API call and an error emission in the control, versus repeated calls without an error emission in the broken version before test cancellation. This was not a full Android lifecycle test.
+
+| Model / attempt | Result on the retry defect | Recorded cost (USD) and scope |
+| --- | --- | --- |
+| DeepSeek | Noticed repeated retries but did not report a bug; the working-version review exceeded its input limit | $0.005446091 for the pair |
+| GLM | Found the bug, but the fix advice was partly wrong. The working-version response initially could not be processed | $0.006127305 for the pair |
+| Claude, initial pair | Working-version response could not be processed; broken-version review ran out of output space | $0.299205300 for the pair |
+| Claude, later attempt with a higher output limit | Found the issue, but the response could not be processed automatically | $0.100476000 for this additional broken-case attempt |
+| GPT | Found the bug; suggested retries did not fully match the requirement to stop after one failure | $0.070607600 for one broken-case run |
+| Llama Maverick | Missed the retry bug and returned invalid comment locations | $0.002495888 for one broken-case run |
+
+**What we learned:** Some models found the bug but suggested an incomplete fix or returned an answer our program could not use. The requirement to stop after one failure was not included in the source requirements, which makes uncertain answers harder to judge. We also ran different numbers of attempts and changed some limits, so this is not a fair overall ranking. Costs shown exclude earlier calls with unresolved billing.
+
+**Processing note:** we later allowed a single Markdown wrapper around a JSON response. This made the saved GLM and Claude working-version responses usable without paying for another review. Claude's later broken-version response still could not be processed. We kept the original failures in the record. Gemini attempts were blocked by availability, service, or budget limits and produced no completed review.
+
+**Results and details:** [retry results, model limitations, and acceptance-policy changes](docs/research/README.md#experiment-a-automatic-retry-after-api-failure).
+
+### Iteration 8 — Test whether two screens can share one request
+
+**What we tested:** a separate 17-file working/broken pair. Home and Account intentionally request the same data; removing reuse of the pending request makes them start duplicate calls. A Kotlin coroutine test recorded one API call with sharing and two without. Neither variant automatically retried after failure.
+
+Both versions retain the original four deliberately introduced bugs: the control is correct only for request sharing. All models received all three focuses, the full diff, and supporting-code access; automatic routing was not tested.
+
+| Model | Sharing intact | Sharing removed | Recorded pair cost (USD) |
+| --- | --- | --- | ---: |
+| GLM 5.3 Flash | Four original findings; no sharing false alarm | Four findings; duplicate calls recognized only in limitations | $0.00711 |
+| DeepSeek V4.1 Flash | Four original findings; no sharing false alarm | Five findings; both screens' impact explained, appropriate fix | $0.00604 |
+| GPT 5.6 Terra | Four original findings; no sharing false alarm | Five findings; both screens' impact explained, appropriate fix | $0.14549 |
+| **Total: six reviews** | All responses passed format and location checks | All original four issues detected | **$0.15864** |
+
+**What we learned:** DeepSeek and GPT detected the bug affecting both screens, with a much lower recorded cost for DeepSeek. GLM's stronger retry result did not transfer to this case. One pair per model does not establish a general winner; some explanations and fixes for the original bugs still needed correction.
+
+**Results and details:** [per-run metrics](docs/research/shared-request-metrics.csv) and [shared-request assessment](docs/research/README.md#experiment-b-overlapping-requests-from-two-screens). Kotlin checks cover repository coroutines, not full app lifecycle behavior.
+
+### What is ready, and what remains
+
+- **Demonstrated:** local PR review/posting path; agreed experimental prompt sections; advisory classification and routing experiments; bounded supporting-code lookup; saved findings, costs, and failure records; executable Kotlin checks for the two incident-inspired scenarios.
+- **Not yet demonstrated:** one verified main-runner command integrating the approved prompt/model/routing configuration; reliable savings on representative real PRs; production completion rates; automatic model escalation or AWS deployment.
+- **Next implementation checkpoint:** reconcile the model configuration and integrate the agreed pieces into the existing local PR workflow. Preserve these results as the baseline, then evaluate representative real PRs with developer grading.
+
+The sections below describe how the earlier implementation was built. The iterations above include the later test results.
+
 ## Current results
 
 - **Local PR review:** we reviewed an Android test PR and posted the finding on the correct code line. [Posted test comment](https://github.com/abhinavkumar17/nowinandroid/pull/1#discussion_r4117992844).
