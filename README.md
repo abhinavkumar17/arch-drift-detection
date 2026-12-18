@@ -4,6 +4,39 @@
 
 Build a self-hosted PR reviewer that prioritizes project architecture guidelines while allowing other supported correctness findings. Assemble an annotated diff and review instructions, enforce estimated context budgets, let Pi coordinate model review and read-only repository lookup, validate the response, and publish supported findings to changed PR lines.
 
+## Who does what during a review?
+
+Our runner prepares the code and checks the results. Pi manages the conversation and dispatches tool calls. OpenRouter routes requests to the model provider. The model reviews the code and decides whether it needs more information.
+
+```mermaid
+sequenceDiagram
+    participant Runner as Our review runner
+    participant Pi as Pi SDK
+    participant Router as OpenRouter
+    participant Model as Model provider
+    Runner->>Pi: Start with instructions, diff, and read-only tools
+    Note over Runner,Pi: Our adapter checks request size before each model call
+    Pi->>Router: Send review request
+    Router->>Model: Route request
+    opt Model needs supporting code
+        Model-->>Router: Request a code lookup
+        Router-->>Pi: Return tool request
+        Pi->>Runner: Execute our read-only repository tool
+        Runner-->>Pi: Return matching code from the snapshot
+        Note over Runner,Pi: Keep conversation history and check the next request size
+        Pi->>Router: Send history and lookup results
+        Router->>Model: Continue review
+    end
+    Model-->>Router: Return final review
+    Router-->>Pi: Return model response
+    Pi-->>Runner: Finish the review session
+    Runner->>Runner: Validate fields and changed-line locations; save results
+```
+
+The lookup step can repeat within the configured limits. Repository reads run locally through our tools; OpenRouter and the model do not directly browse the checkout. Validation checks the response structure and comment locations, not whether the finding is correct. Posting a comment is a separate, explicit step.
+
+[**Open the step-by-step responsibility walkthrough**](https://abhinavkumar17.github.io/arch-drift-detection/review-handoffs/) to follow a normal request or a request that needs more code. This is a simplified view of the existing local review flow; it does not imply that the experimental classifier and prompt selection are already integrated.
+
 ## Experiment progress: iteration by iteration
 
 Each iteration below explains what we tested, what the models found, what it cost, and what we learned. Costs are in US dollars and come from the saved runs. They are not estimates for future reviews. One review may involve several model calls as it reads more code.
