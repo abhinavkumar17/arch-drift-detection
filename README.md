@@ -30,7 +30,7 @@ sequenceDiagram
     Model-->>Router: Return final review
     Router-->>Pi: Return model response
     Pi-->>Runner: Finish the review session
-    Runner->>Runner: Validate fields and changed-line locations; save results
+    Runner->>Runner: Validate fields and changed-line locations then save results
 ```
 
 The lookup step can repeat within the configured limits. Repository reads run locally through our tools; OpenRouter and the model do not directly browse the checkout. Validation checks the response structure and comment locations, not whether the finding is correct. Posting a comment is a separate, explicit step.
