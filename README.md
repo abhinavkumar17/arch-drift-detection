@@ -168,7 +168,7 @@ Both versions retain the original four deliberately introduced bugs: the control
 ### What is ready, and what remains
 
 - **Demonstrated:** local PR review/posting path; agreed experimental prompt sections; advisory classification and routing experiments; bounded supporting-code lookup; saved findings, costs, and failure records; executable Kotlin checks for the two incident-inspired scenarios.
-- **Not yet demonstrated:** one verified main-runner command integrating the approved prompt/model/routing configuration; reliable savings on representative real PRs; production completion rates; automatic model escalation or AWS deployment.
+- **Not yet demonstrated:** one verified main-runner command integrating the approved prompt/model/routing configuration; reliable savings on representative real PRs; production completion rates; automatic model escalation or a complete PR review on AWS.
 - **Next implementation checkpoint:** reconcile the model configuration and integrate the agreed pieces into the existing local PR workflow. Preserve these results as the baseline, then evaluate representative real PRs with developer grading.
 
 The sections below describe how the earlier implementation was built. The iterations above include the later test results.
@@ -191,7 +191,7 @@ The sections below describe how the earlier implementation was built. The iterat
 - **Prompt assembly and token-limit checks:** before calling the model, we combine the review instructions, architecture guidelines, annotated code changes, and expected response format into one complete prompt. We estimate its token count and compare it with the configured input limit. If the prompt is too large, we save the preparation result and stop without calling the model. We tested both an input that fits and an oversized input that is correctly stopped. See the [assembled prompt](evidence/prompt-test/pr.diff.prompt.txt), [token estimate report](evidence/prompt-test/pr.diff.report.json), and [oversized Docker test](evidence/live-docker-test/twenty-commits/summary.json).
 
   During a repository-aware review, the model can ask to search or read supporting files. The returned excerpts become part of the next request, along with the existing review context. We therefore check the estimated input size again before each model call and stop if it exceeds the limit. These are token-size limits, not spending limits; token counts are currently estimated from character counts rather than measured with the model's tokenizer.
-- No AWS/Fargate setup
+- **AWS preparation verified.** A manually started Fargate task prepared a five-commit Alamofire diff, checked the prompt budget, saved evidence to S3, and exited successfully. See milestone 9.
 
 ## Local flow
 
@@ -340,11 +340,15 @@ This particular comparison used the local prompt builder, not Docker. We saved t
 
 **Open questions and pending work:** this is one controlled example, so it does not establish which model is best overall. Further comparison runs are paused while we review the results and decide the next review approach. Combining findings and posting the combined result remain pending, as listed in section seven.
 
-### 9. Move the verified local workflow to Fargate — next target
+### 9. Run preparation on Fargate and configure model access
 
-**Why:** the eventual review should run without a developer's laptop or interactive sign-in. Fargate is the selected target for an on-demand container worker.
+**Verified in AWS.** We started one ECS task on Fargate using the Docker image stored in ECR. The runner passed its application tests, fetched Alamofire, annotated the diff, and assembled a prompt that fit the configured input budget.
 
-**Still pending:** packaging Pi and publication with preparation, unattended GitHub App/OpenRouter authentication, a manual end-to-end Fargate run, and then automatic event triggering.
+**Evidence.** CloudWatch showed the preparation and upload steps. The container exited with code 0. We confirmed that the diff, prompt, budget report, and logs were in the private S3 bucket under `runs/`. This run tested preparation only.
+
+**Configured, awaiting verification.** We stored the OpenRouter API key in AWS Secrets Manager, added a read policy to the ECS execution role, and saved task definition revision 4 with a secret reference. The separate task role handles S3 uploads.
+
+**Next AWS check.** Verify the image includes Pi and the review runner. Run a controlled Android diff on Fargate, confirm the model request succeeds, and inspect the saved findings in S3. Private GitHub access, automatic webhook triggering, and posting review comments from AWS remain unverified.
 
 ## Review this checkpoint
 
